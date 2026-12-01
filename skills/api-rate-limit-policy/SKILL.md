@@ -4,7 +4,7 @@ description: Design the rate-limit policy a public API publishes to its consumer
 license: MIT
 metadata:
   author: Samuel Berthe
-  version: "1.0.1"
+  version: "1.0.2"
 ---
 
 # API Rate Limit Policy
@@ -212,3 +212,4 @@ Trends to baseline from your own first month (no industry thresholds exist):
 See also, same collection:
 
 - `samber/developer-platform-skills@developer-portal-design` - where published limits, usage dashboards, and remaining-quota displays surface in the developer portal.
+- `samber/developer-platform-skills@api-ephemeral-token-issuance` - mint quotas per parent credential and per-run budgets for tokens minted per sandbox or agent run.

@@ -91,6 +91,11 @@ Both kinds are collected under Boundary pairs below.
 - Route here: "let third-party apps act on our users' behalf", "add Sign in with X plus delegated access", defining scopes, designing consent, setting token lifetimes, gating app publishing behind verification.
 - Do not route here: integrating against someone else's OAuth; API-key design.
 
+### `samber/developer-platform-skills@api-ephemeral-token-issuance`
+
+- Route here: "generate API tokens from the API", one short-lived token per sandbox or agent run, down-scoped child tokens, permission x scope attenuation, minting at 10k+ per second, expiring or revoking millions of tokens.
+- Do not route here: long-lived key format, storage and rotation (`api-auth-key-management`); user-consent flows and refresh rotation for third-party apps (`oauth2-provider-design`); consuming another vendor's short-lived credentials; isolating the sandbox itself.
+
 ### `samber/developer-platform-skills@api-versioning-policy`
 
 - Route here: picking a version scheme, writing the breaking-change definition, setting notice windows, sunset signalling and enforcement, breaking-change governance. Asks the API paradigm first - REST's version-and-sunset and GraphQL's continuous evolution are different policies.
@@ -386,6 +391,7 @@ Where two or more siblings collide on keywords, decide from these declared-scope
 
 - **integration-listing-optimization vs app-marketplace-listing-standards / app-marketplace-launch-marketing** - same words, opposite chairs. You are the submitter optimizing a listing you own on a marketplace you don't → listing-optimization. You are the operator writing the rules and promoting the catalog → standards and launch-marketing. Ask which side of the review gate the user sits on before routing any "marketplace listing" question.
 - **api-auth-key-management vs oauth2-provider-design** - both are credentials you issue, split by whose data the caller acts on. The customer's own backend calling your API on its own behalf → API keys. A third-party app acting on your _users'_ behalf, needing consent → OAuth. Key management owns the decision boundary itself, so an unresolved "keys or OAuth?" starts there.
+- **api-ephemeral-token-issuance vs api-auth-key-management / oauth2-provider-design** - all three are credentials you issue, split by lifetime and by who mints. A long-lived key a customer stores and rotates → key management. A third-party app getting a user's consent → OAuth. A credential the caller mints through your API for one run, lasting minutes, never stored → ephemeral token issuance. The parent key that mints run tokens is still designed in key management.
 - **webhook-platform-design vs api-idempotency-retry** - both concern retries, split by direction. You delivering events to a consumer, with your retry schedule and dead-letter policy → webhook-platform-design. A client retrying its call into you, with idempotency keys and backoff → idempotency-retry.
 
 **Split by scope of the audience:**
@@ -432,6 +438,7 @@ Propose a chain only when the task genuinely decomposes this way; never fabricat
 - `api-versioning-policy` → `api-changelog-automation` - write the breaking-change definition, then encode it as the severity map the gate enforces. Automating first makes the diff tool's defaults the policy nobody chose.
 - `public-api-design-review` → `api-error-design` → `api-idempotency-retry` → `api-reference-quality` - audit, fix the error contract the audit exposed, make failing calls safe to retry, then document. Documenting first just freezes the flaws in prose.
 - `api-auth-key-management` → `api-rate-limit-policy` → `integration-error-observability` - you cannot meter or attribute what you cannot identify; the identity issued first is what limits key on and what error rates split by.
+- `api-auth-key-management` → `api-ephemeral-token-issuance` → `api-rate-limit-policy` - the parent key must exist and carry a mint permission before run tokens can be minted from it, and mint quotas and per-run budgets are limits keyed on identities the first two links create.
 - `oauth2-provider-design` → `partner-app-onboarding` → `app-marketplace-review` - apps need delegated auth before a partner journey means anything, and a journey before there are submissions to review.
 - `connector-marketplace-strategy` → `app-marketplace-listing-standards` → `app-marketplace-review` → `app-marketplace-monetization-model` → `app-marketplace-launch-marketing` - settle whether and at what curation level, write what a listing must contain, define what gets rejected, wire up collection, then launch. Launching first means grandfathering every early listing.
 - `developer-portal-design` → `api-test-mode-design` → `api-reference-quality` - the portal decides which self-service surfaces exist and where; the sandbox and the reference each land in a slot it already reserved.

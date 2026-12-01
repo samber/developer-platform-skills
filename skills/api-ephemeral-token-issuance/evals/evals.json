@@ -1,0 +1,643 @@
+{
+  "skill_name": "api-ephemeral-token-issuance",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "I'm the platform lead at Corvane, a data-pipeline SaaS. We're adding an endpoint so customers' orchestrators can create short-lived API tokens for each agent job. My backend engineer's plan: a Postgres table `ephemeral_tokens(token_hash, account_id, scopes, expires_at)`, one INSERT per token, and a cron job every 60 seconds running `DELETE FROM ephemeral_tokens WHERE expires_at < now()`. The auth middleware just checks the row exists. We expect around 200k token creations per second at peak within a year, TTLs between 5 and 30 minutes. Can you sanity-check this and write the design we should actually build?",
+      "expected_output": "A design that moves expiry authority to an exp check at validation, rejects the cron sweeper as the expiry mechanism and the per-mint central INSERT at 200k/s, sizes the live-token count, and proposes a signed token with epoch-style revocation (or a bucketed store if they keep opaque tokens).",
+      "files": [],
+      "expectations": [
+        "States that the auth check must compare expires_at (or exp) against the current time on every request, not rely on the row having been deleted",
+        "Identifies that between cron runs (and when the DELETE falls behind) expired tokens would still authenticate under the proposed middleware",
+        "Calls the deletion job garbage collection or cleanup, explicitly not the expiry mechanism",
+        "Computes or states the live-token count as mint rate times TTL (for example roughly 60M to 360M rows at 200k/s with 5-30 minute TTLs)",
+        "Flags one synchronous INSERT per mint at 200k/s as the scaling bottleneck of the plan",
+        "Recommends a signed self-contained token (or equivalent) so minting needs no synchronous central write",
+        "Pairs the signed-token recommendation with a revocation mechanism keyed on run, parent or tenant rather than per-token rows",
+        "If an opaque store is kept, recommends time-bucketed partitions dropped whole instead of row-by-row DELETE of expired tokens",
+        "Rejects any per-token timer, scheduled job or queue message as the way to expire tokens",
+        "Recommends a bounded maximum TTL and ties it to the live-token count or store size",
+        "Mentions a clock-skew leeway for exp checks across validators",
+        "Labels throughput or sizing figures as estimates to benchmark rather than guarantees",
+        "Stores a hash of each opaque token rather than the token itself, if the opaque store is kept"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Product wants our new token-minting endpoint at Lumora (multi-tenant analytics, customers have orgs > projects > dashboards) to support scopes. The PM's spec says scopes are strings like `project_8812_read`, `project_8812_write`, `project_9001_admin`, and a special `*` that means everything. If a caller asks for scopes their API key doesn't have, the spec says 'just drop the extra ones and return a token with whatever they're allowed'. If the scopes field is omitted we default to the caller's full access to keep the DX simple. One enterprise customer has ~4,000 projects. Review the spec and propose the permission model.",
+      "expected_output": "A two-axis permission x scope model with a hierarchy, an attenuation-only subset check that rejects (not silently narrows) widening requests, deny-by-default for omitted scope, explicit `all` semantics, and a scope-set reference for large sets.",
+      "files": [],
+      "expectations": [
+        "Separates permission (verbs such as read, write, own/admin) and scope (resources such as projects) into two independent axes",
+        "Explains that flat verb-resource strings multiply into N x M entries and break at 4,000 projects (token size or scope explosion)",
+        "Proposes a resource hierarchy (org > project > dashboard or similar) where a grant on a node covers its children",
+        "Defines an attenuation check: every requested child grant must be covered by the parent on both the verb and the resource axis",
+        "Rejects the 'silently drop extra scopes' behavior and recommends returning an error that names the offending permission-scope pair",
+        "Rejects defaulting omitted scopes to full access and states that empty or omitted scope means no access",
+        "Requires the meaning of `*`/all to be defined explicitly, distinguishing a snapshot of existing resources from a live set that includes future resources",
+        "States that a parent holding an explicit list of projects cannot mint an all-projects token",
+        "Bounds `all` to the caller's own tenant or org",
+        "Recommends a server-side scope-set reference (by id and version) instead of embedding thousands of project ids in the token",
+        "Recommends testing the subset check with property-based or randomized tests",
+        "Echoes the effective grant back in the mint response so callers can verify it",
+        "Keeps permission-verb implication explicit (for example own implies write implies read) so a grant names the highest verb"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "At Tessellate we already mint JWTs (RS256, 1 hour exp) for each customer AI-agent run via POST /tokens. Last night a customer's agent got prompt-injected and started deleting files through our API; the customer called us at 2am and we couldn't do anything until the token expired 47 minutes later. My plan: add every revoked token's jti to a Redis set `revoked_jtis` that validators check, and never remove entries so nothing slips through. We have ~3,000 API gateway pods in 6 regions. Design the revocation side properly.",
+      "expected_output": "A generation-based kill-switch design (records keyed by run, parent and tenant with not_before), bounded record lifetimes tied to max TTL, push propagation to validators with a published latency and a fail-closed rule, plus a compromise runbook.",
+      "files": [],
+      "expectations": [
+        "Rejects keeping revoked jti entries forever, because no entry needs to outlive the maximum token lifetime",
+        "Sets each revocation record's lifetime to about not_before plus the maximum TTL plus clock leeway (or the target tokens' latest exp plus leeway), never forever",
+        "Proposes revocation keyed on a run id carried in the token so one record kills every token of that agent run",
+        "Proposes cascade revocation by parent credential so every token minted from a compromised key dies with one record",
+        "Expresses records as 'reject tokens issued before T' (not_before compared against iat), not as per-token lists only",
+        "Proposes pushing revocation records to the gateways (pub/sub or streamed snapshot) rather than a per-request call to one central Redis from 3,000 pods",
+        "States that revocation latency equals propagation lag and should be published as a number",
+        "Specifies fail-closed (or fallback to a central check) when a gateway's revocation feed is staler than the latency budget",
+        "Notes that the 1-hour TTL is too long for agent runs and should be sized to the run duration",
+        "Includes a compromise response step that disables or rotates the parent credential so it cannot mint new tokens",
+        "Includes auditing what the compromised parent's tokens did, by parent or run id in request logs",
+        "Mentions removing a signing key from the validator key set as the last-resort lever that kills everything it signed",
+        "Sets the record's not_before slightly in the future (by the clock leeway) or otherwise accounts for mint-node clock skew in the iat comparison"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "We're designing token minting for Halyard Compute (serverless sandboxes for coding agents). Target is 1M token mints per second globally at launch of our agents product. The current design doc: each mint calls AWS KMS Sign with our asymmetric key, then writes the token record to a single Aurora Postgres primary in us-east-1 for audit, then returns. Validation happens at ~40 edge POPs. Write the section of the design doc on token format, signing keys and capacity.",
+      "expected_output": "A format choice with a ranked option table (signed + epoch revocation as default at this rate), a key hierarchy with in-memory signing keys wrapped by a KMS root, async audit log off the hot path, and order-of-magnitude sizing labelled as estimates.",
+      "files": [],
+      "expectations": [
+        "Rejects calling KMS Sign once per mint at 1M/s, citing managed-KMS request quotas",
+        "Proposes a key hierarchy: a root key in KMS or an HSM that wraps short-lived signing keys held in mint-node memory",
+        "Requires a key id (kid) in every token and a published key set the edge validators fetch",
+        "Describes rotation that keeps a retired public key verifiable for at least one max TTL",
+        "Rejects the synchronous write to a single Aurora primary on the mint path",
+        "Moves the audit record to an asynchronous append (log or stream) off the hot path",
+        "Presents the format options (opaque + store, signed + revocation, hybrid, capability tokens) ranked, with effort as one of the axes",
+        "Recommends a signed self-contained token as the default at this rate, verifiable locally at the edge",
+        "Recommends Ed25519 or explains why HMAC is unsuitable when edge validators would need the minting secret",
+        "Gives the live-token count as rate times TTL (for example ~900M at a 15-minute TTL)",
+        "Labels CPU or capacity numbers as order-of-magnitude estimates to benchmark",
+        "Recommends caching a verified token by hash until its exp at validators, while still checking revocation per request",
+        "States that mint nodes are stateless and scale horizontally because minting touches no shared state"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Quick one. Our platform (Brightwell, a CRM API) lets customers run AI agents in Docker sandboxes we host. Simplest plan from my team: when the sandbox starts we pass the customer's normal API key in as an env var `BRIGHTWELL_API_KEY`, and the agent inside calls our new `/v1/tokens` endpoint itself to get a 30-day scoped token, which we rotate weekly. Agents sometimes run 2 hours, usually 10 minutes. Some customers start 50 sandboxes in parallel for the same job and we'd give them all the same token to keep it simple. Is this OK? What should change?",
+      "expected_output": "Keep the parent key out of the sandbox, mint from a trusted orchestrator, one token per run with run_id bound, TTL sized to run length with re-mint from outside, file or metadata-endpoint injection instead of env var, per-run budgets, teardown revocation and audit.",
+      "files": [],
+      "expectations": [
+        "States that the customer's API key (the minting credential) must not enter the sandbox",
+        "Moves minting to a trusted orchestrator outside the sandbox",
+        "Recommends that ephemeral tokens do not carry the permission to mint further tokens by default",
+        "Rejects the 30-day token with weekly rotation, explaining that rotation does not shorten the window for a copied token",
+        "Sizes TTL to typical or p99 run duration plus a grace margin, not days",
+        "Handles 2-hour runs by re-minting from the orchestrator before expiry rather than a long TTL",
+        "Recommends one token per sandbox run instead of one shared token across 50 parallel sandboxes",
+        "Binds a run id into each token so a single run can be killed without affecting the others",
+        "Recommends a host egress proxy that adds the token outside the sandbox, or at least a mounted file or local metadata endpoint, instead of an environment variable",
+        "Names at least one way env vars leak (crash reports, /proc environ, child processes, agents printing their environment)",
+        "Recommends a distinct token prefix so secret scanners and log redaction catch leaked tokens",
+        "Proposes a per-run budget (request count, writes or spend) keyed on the run id",
+        "Revokes the run's token (or disables it) at sandbox teardown and cleans up state the run created"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "Incident review at Quillstack: our orchestrator SDK retries POST /v1/tokens on timeout (3 retries). During a network blip one customer's nightly batch generated ~1.8M tokens in 20 minutes, most never used, and other tenants got 503s from the token service for 15 minutes because it ran out of capacity. We have per-tenant rate limits on the data API but nothing on minting. What should the mint endpoint contract and limits look like so this can't happen again?",
+      "expected_output": "Idempotent mint keyed on (parent, Idempotency-Key) returning the same token on retry without storing the secret, per-parent and per-tenant mint quotas separate from data-plane limits with 429 and Retry-After, anomaly alerting on mint rate, and a full mint contract.",
+      "files": [],
+      "expectations": [
+        "Requires an Idempotency-Key on mint so a retried request returns the same token instead of a new one",
+        "Scopes the idempotency record to the parent credential (and key), not globally",
+        "Avoids storing the token secret in the idempotency record, for example by storing claims and re-signing deterministically",
+        "Mentions that Ed25519 or HMAC signatures are deterministic so identical claims yield an identical token",
+        "Returns an error when an idempotency key is reused with a different request body",
+        "Adds mint quotas per parent credential and per tenant, separate from data-plane rate limits",
+        "Returns 429 with Retry-After when the mint quota is exceeded",
+        "Proposes alerting when a parent's mint rate jumps far above its baseline",
+        "Requires an explicit mint permission on the parent credential rather than any key being able to mint",
+        "Specifies the response shape: token shown once, token id, run id, expires_at, effective grant",
+        "Recommends a burst allowance above the steady mint quota because fleets start in waves",
+        "Keeps the idempotency record short-lived (minutes) and shard-local rather than a global synchronous write",
+        "Notes that within the idempotency window the parent-credential holder can re-obtain the same secret, so the window stays short"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "We store opaque short-lived tokens for agent runs in DynamoDB at Ostrander (about 40k mints/s, TTL 10 minutes, attribute `ttl` set to expiry epoch). To keep the authorizer Lambda fast, my teammate removed the expiry comparison because 'DynamoDB TTL deletes the item when it expires anyway'. Separately, every night at 02:00 UTC ~2M scheduled agent jobs start at once and our mint endpoint melts at 02:10 and again at 02:20. Explain what's wrong and how to fix both.",
+      "expected_output": "Restore the exp comparison because DynamoDB TTL deletes within days, filter expired items, treat TTL as cleanup; fix the synchronized re-mint herd with re-mint at ~2/3 TTL plus jitter and exp jitter; handle derived state.",
+      "files": [],
+      "expectations": [
+        "States that DynamoDB TTL deletes expired items late, typically within days, not at the expiry instant",
+        "Concludes that the authorizer must compare the stored expiry to the current time on every read",
+        "Notes that expired-but-not-yet-deleted items are still returned by reads, so they would authenticate",
+        "Treats the DynamoDB TTL as storage cleanup, not the expiry authority",
+        "Diagnoses the 02:10 and 02:20 spikes as synchronized expiry of tokens minted in the same burst",
+        "Recommends re-minting before expiry (for example at about two thirds of TTL) with random jitter",
+        "Recommends adding random jitter to token expiry or start times to spread the herd",
+        "Recommends a mint burst quota or admission control so one wave cannot exhaust the endpoint",
+        "Mentions a clock-skew leeway and keeping TTL far above it",
+        "Extends the same expiry rule to state the runs create (sessions, leases, temp resources), each with its own exp enforced at use",
+        "Suggests the live-token count is rate times TTL (about 24M items at 40k/s and 10 minutes)",
+        "Treats DynamoDB TTL deletion as cleanup that should still be kept enabled for cost, while correctness comes from the expiry check",
+        "Recommends a shortest TTL well above the clock-skew leeway (for example 10x)"
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "At Pellucid we mint Ed25519-signed tokens for sandboxed agent runs, ~500k runs/s at peak, TTL 20 minutes, median run 4 minutes. Security asked that every sandbox teardown revoke its token, so we push a `{jti, revoked_at}` record to all validators on teardown and keep it 24 hours 'to be safe'. Validators are now OOMing. What's the right revocation design at this scale?",
+      "expected_output": "Size the revocation list (teardown rate x record lifetime), shorten record lifetime to remaining token lifetime, skip records when remaining lifetime is below the latency budget, key by run, and promote sender-constrained tokens bound to a sandbox-held key so teardown needs no record; keep kill switches for incidents.",
+      "files": [],
+      "expectations": [
+        "Computes or estimates the record count from teardown rate times record lifetime and shows why 24 hours is the cause of the OOM",
+        "Limits each record's lifetime to the token's remaining lifetime (at most the max TTL), never a fixed 24 hours",
+        "Proposes skipping the teardown record when the token's remaining lifetime is shorter than the revocation latency budget",
+        "Proposes keeping the token out of agent reach (host egress proxy) or binding it to a key agent code cannot read (non-exportable, or held by a sidecar/proxy), so destroying the proxy or key disables the token without a record",
+        "States that a software proof key readable by agent code does not remove the need for a teardown record, because the agent can exfiltrate key and token together",
+        "Keys revocation records on run id (and parent, tenant) rather than per-token jti where possible",
+        "Keeps an explicit kill switch path for incidents even when teardown no longer writes records",
+        "Recommends shortening TTL toward the run duration with re-mint for long runs",
+        "States that the revocation list must stay bounded and proposes a load test longer than the max TTL showing flat list size",
+        "Notes that expired tokens need no revocation entry because exp already rejects them",
+        "Includes revocation propagation lag or feed staleness as a metric to monitor",
+        "Sets the revocation record's not_before slightly in the future (clock leeway) or otherwise accounts for mint-node clock skew",
+        "Recommends stopping re-mints for the run before computing the record lifetime, or using the max TTL when a re-mint may be in flight"
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "Small team here (Fernhill, 6 engineers, B2B forms API). We want customers to create scoped tokens through our API for their CI jobs and a couple of agent integrations. Realistic volume: maybe 20 tokens per second at peak, one API gateway in one region, TTL 15 minutes to 2 hours. I've been reading about Biscuit tokens, Kafka-based revocation streams and per-region signing keys. Which of these do we actually need? Give me a recommendation we can ship in a few weeks.",
+      "expected_output": "Recommends opaque random tokens in the existing store (or simple signed tokens) at this rate with instant revocation by row delete, explains that Biscuit and Kafka revocation streams are unnecessary, still applies attenuation, exp check, run binding and quotas.",
+      "files": [],
+      "expectations": [
+        "Recommends opaque random tokens backed by a store lookup (or a simple signed token) as the default at ~20 mints/s with one gateway",
+        "States that revocation is immediate with opaque tokens by deleting or flagging the row",
+        "Advises against Biscuit/capability tokens unless holders must attenuate tokens offline without calling the issuer",
+        "Advises against a Kafka revocation stream or per-region signing keys at this scale and topology",
+        "Ranks the options by value per unit of effort rather than listing them flat",
+        "Names the condition that would move them to signed tokens (mint rate in the thousands per second, edge or multi-region validators)",
+        "Still requires the attenuation check so a minted token cannot exceed the creating credential",
+        "Still requires checking expiry at validation even when the store has a TTL",
+        "Binds a run or job id and labels to each token for audit",
+        "Adds a mint quota per parent credential",
+        "Keeps the token value shown once and stored as a hash, pointing to long-lived key practices for the parent key",
+        "Uses a distinct prefix for ephemeral tokens so secret scanning catches them"
+      ]
+    }
+  ],
+  "trigger_queries": [
+    {
+      "query": "We want each AI agent run in our sandbox to get its own short-lived token scoped to one project, then kill it when the sandbox shuts down. How should our API issue these?",
+      "should_trigger": true
+    },
+    {
+      "query": "Design an endpoint so customers can generate API tokens from the API with granular scopes and permissions",
+      "should_trigger": true
+    },
+    {
+      "query": "how do we expire millions of short lived tokens without a cron job deleting rows every minute",
+      "should_trigger": true
+    },
+    {
+      "query": "Our token service needs to handle 1M token creations per second. JWT or opaque? How do we revoke?",
+      "should_trigger": true
+    },
+    {
+      "query": "Let customers mint down-scoped child tokens from their API key, never wider than the key itself",
+      "should_trigger": true
+    },
+    {
+      "query": "We give coding agents a 30 day token today, want to move to per-run credentials. What does the platform side look like?",
+      "should_trigger": true
+    },
+    {
+      "query": "Permission is read/write/own and scope is project A, B, C or all - how do we model that in tokens our API mints?",
+      "should_trigger": true
+    },
+    {
+      "query": "token revocation at scale: kill all tokens minted from a compromised parent key at once",
+      "should_trigger": true
+    },
+    {
+      "query": "We mint JWTs per job and they live 1 hour; when an agent goes rogue we can't stop it. Fix the design.",
+      "should_trigger": true
+    },
+    {
+      "query": "What's a sane TTL for tokens we hand to sandboxed agents, and how do long runs get a fresh one?",
+      "should_trigger": true
+    },
+    {
+      "query": "Our deny-list of revoked jtis keeps growing and validators run out of memory",
+      "should_trigger": true
+    },
+    {
+      "query": "Should the mint-token endpoint be idempotent? Retries are creating duplicate tokens",
+      "should_trigger": true
+    },
+    {
+      "query": "DynamoDB TTL on our tokens table - can the authorizer skip checking expiry?",
+      "should_trigger": true
+    },
+    {
+      "query": "Build an STS-like service for our SaaS so orchestrators get temporary scoped credentials per workload run",
+      "should_trigger": true
+    },
+    {
+      "query": "We're a large SaaS and want a token-minting API for agent sandboxes that scales to 100k mints/s",
+      "should_trigger": true
+    },
+    {
+      "query": "how to bind a token to a run id so we can revoke one agent run without touching the others",
+      "should_trigger": true
+    },
+    {
+      "query": "Our agent platform passes the customer API key into the container; how do we stop doing that and still let the agent call our API?",
+      "should_trigger": true
+    },
+    {
+      "query": "ephemeral credentials per CI job for our public API - design the issuance and expiry",
+      "should_trigger": true
+    },
+    {
+      "query": "Signing keys for a high-volume token minting service - KMS per token is too slow, what's the key hierarchy?",
+      "should_trigger": true
+    },
+    {
+      "query": "We want something like GitHub installation tokens (1h, limited repos and permissions) for our own API",
+      "should_trigger": true
+    },
+    {
+      "query": "What does 'all projects' mean in a minted token - should it include projects created after the token?",
+      "should_trigger": true
+    },
+    {
+      "query": "Thundering herd: all our run tokens expire at the same second and the mint endpoint falls over",
+      "should_trigger": true
+    },
+    {
+      "query": "mint quotas per parent key so one tenant can't starve the token service",
+      "should_trigger": true
+    },
+    {
+      "query": "Biscuit vs macaroons vs JWT for tokens agents can attenuate before handing to sub-agents",
+      "should_trigger": true
+    },
+    {
+      "query": "Design time-bucketed storage for opaque short-lived tokens so expired ones are dropped in bulk",
+      "should_trigger": true
+    },
+    {
+      "query": "Our API should let an orchestrator request a token valid only for this sandbox, read-only on dataset X, for 10 minutes",
+      "should_trigger": true
+    },
+    {
+      "query": "Propose how our auth platform handles 10k+ token creations per second with granular permissions",
+      "should_trigger": true
+    },
+    {
+      "query": "revocation latency for stateless tokens across 40 edge locations - push or pull?",
+      "should_trigger": true
+    },
+    {
+      "query": "We need per-run kill switches for agent tokens; epoch counters or deny list?",
+      "should_trigger": true
+    },
+    {
+      "query": "How do Vault-style leases map to tokens our own SaaS issues to customers' agents?",
+      "should_trigger": true
+    },
+    {
+      "query": "Customers want to hand our API to an LLM agent safely - short-lived restricted tokens from an endpoint, like Stripe restricted keys but temporary",
+      "should_trigger": true
+    },
+    {
+      "query": "When a sandbox is torn down, what should happen to its API token and everything it created?",
+      "should_trigger": true
+    },
+    {
+      "query": "clock skew between token minting nodes and gateways for 5-minute tokens",
+      "should_trigger": true
+    },
+    {
+      "query": "What claims should a per-run access token our API issues carry? run id, parent, grants...",
+      "should_trigger": true
+    },
+    {
+      "query": "Audit trail: link every API call back to the agent run and the key that minted its token",
+      "should_trigger": true
+    },
+    {
+      "query": "We're replacing long-lived PATs in agent sandboxes with minted per-task tokens. Mint API contract?",
+      "should_trigger": true
+    },
+    {
+      "query": "Sizing: how many live tokens do we have at 300k mints/s with a 20 minute TTL, and what does that mean for storage?",
+      "should_trigger": true
+    },
+    {
+      "query": "Can a minted token create more tokens? How deep should delegation go for agents spawning sub-agents?",
+      "should_trigger": true
+    },
+    {
+      "query": "API design for 'create temporary token' with permissions x resources, returning the secret once",
+      "should_trigger": true
+    },
+    {
+      "query": "Redis EXPIRE as the expiry mechanism for our session tokens issued to sandboxes - is that enough?",
+      "should_trigger": true
+    },
+    {
+      "query": "We expose POST /tokens to customers; one silently narrowed scope request broke a job. Reject or narrow?",
+      "should_trigger": true
+    },
+    {
+      "query": "Design down-scoped credentials like GCP credential access boundaries, but for our own multi-tenant API",
+      "should_trigger": true
+    },
+    {
+      "query": "token per agent run vs token per agent - which should our developer platform issue?",
+      "should_trigger": true
+    },
+    {
+      "query": "Our validators can't reach the revocation feed sometimes. Fail open or closed for short-lived tokens?",
+      "should_trigger": true
+    },
+    {
+      "query": "help me write the design doc section on short-lived scoped token issuance for our agent sandbox product",
+      "should_trigger": true
+    },
+    {
+      "query": "Where should the minted token live inside the sandbox - env var, file, metadata endpoint?",
+      "should_trigger": true
+    },
+    {
+      "query": "We need a per-run request budget for tokens handed to agents, keyed on the run",
+      "should_trigger": true
+    },
+    {
+      "query": "is DPoP worth it for tokens we mint per sandbox, given we ship both the orchestrator and the SDK?",
+      "should_trigger": true
+    },
+    {
+      "query": "cascade revoke all child tokens when the parent API key gets rotated or leaked",
+      "should_trigger": true
+    },
+    {
+      "query": "short lived tokens at scale for a SaaS developer platform: create lots per second and expire them on time",
+      "should_trigger": true
+    },
+    {
+      "query": "Design the API key format and prefix for our public API so GitHub secret scanning can detect leaks",
+      "should_trigger": false
+    },
+    {
+      "query": "How do we do zero-downtime rotation of customers' long-lived API keys?",
+      "should_trigger": false
+    },
+    {
+      "query": "Should we hash or encrypt the API keys we store for customers?",
+      "should_trigger": false
+    },
+    {
+      "query": "Design the OAuth consent screen and scope taxonomy for third-party apps acting on our users' behalf",
+      "should_trigger": false
+    },
+    {
+      "query": "Set refresh token rotation and reuse detection for our authorization server",
+      "should_trigger": false
+    },
+    {
+      "query": "We're adding 'Sign in with Acme' for partner apps - what grants should we support?",
+      "should_trigger": false
+    },
+    {
+      "query": "Define the published rate limits and 429 contract for our public REST API",
+      "should_trigger": false
+    },
+    {
+      "query": "How do I call AWS STS AssumeRole from my Lambda to get temporary credentials?",
+      "should_trigger": false
+    },
+    {
+      "query": "Our app uses GitHub App installation tokens; how do I refresh them in my Node bot before they expire?",
+      "should_trigger": false
+    },
+    {
+      "query": "Configure HashiCorp Vault dynamic database credentials for our Kubernetes services",
+      "should_trigger": false
+    },
+    {
+      "query": "How should our product let AI agents sign up and prove their identity (Web Bot Auth, provision-then-claim)?",
+      "should_trigger": false
+    },
+    {
+      "query": "Design the sandbox / test mode for our payments API so integrators can test without real money",
+      "should_trigger": false
+    },
+    {
+      "query": "How do we isolate untrusted agent code in Firecracker microVMs with no network egress?",
+      "should_trigger": false
+    },
+    {
+      "query": "Our MCP server needs OAuth 2.1 for remote hosting - how should the authorization flow work?",
+      "should_trigger": false
+    },
+    {
+      "query": "Generate presigned S3 URLs for customers to download their data exports",
+      "should_trigger": false
+    },
+    {
+      "query": "Design webhook signing secrets and their rotation for our outbound webhooks",
+      "should_trigger": false
+    },
+    {
+      "query": "Fix this bug: jsonwebtoken.verify throws TokenExpiredError in my Express middleware",
+      "should_trigger": false
+    },
+    {
+      "query": "Which JWT library should I use in Go for parsing tokens from Auth0?",
+      "should_trigger": false
+    },
+    {
+      "query": "How long should browser session cookies last for our dashboard login?",
+      "should_trigger": false
+    },
+    {
+      "query": "Offboarding: an engineer left and half our integrations run on their personal API keys",
+      "should_trigger": false
+    },
+    {
+      "query": "Design idempotency-key support for our payments create endpoint",
+      "should_trigger": false
+    },
+    {
+      "query": "We consume Stripe's API from our backend; how do I create a restricted key for my billing service?",
+      "should_trigger": false
+    },
+    {
+      "query": "Write the error taxonomy and RFC 9457 envelope for our API's 401 and 403 responses",
+      "should_trigger": false
+    },
+    {
+      "query": "Our Redis cache keys aren't expiring and memory keeps growing - how does Redis active expiry work?",
+      "should_trigger": false
+    },
+    {
+      "query": "Should our platform build a CLI or an MCP server first for agent users?",
+      "should_trigger": false
+    },
+    {
+      "query": "Plan the developer portal page where users manage their API keys",
+      "should_trigger": false
+    },
+    {
+      "query": "Set up GitHub Actions OIDC to deploy to AWS without long-lived secrets in our own CI",
+      "should_trigger": false
+    },
+    {
+      "query": "Design DynamoDB TTL for our user activity events table so old events age out",
+      "should_trigger": false
+    },
+    {
+      "query": "How should our SDK store and refresh OAuth access tokens on mobile?",
+      "should_trigger": false
+    },
+    {
+      "query": "SOC 2 evidence for our API key lifecycle - what do auditors want?",
+      "should_trigger": false
+    },
+    {
+      "query": "Rate limit our login endpoint against credential stuffing",
+      "should_trigger": false
+    },
+    {
+      "query": "Design the Terraform provider for our API including ephemeral resources for secrets",
+      "should_trigger": false
+    },
+    {
+      "query": "Choose between API keys and OAuth client credentials for our customers' server-to-server calls",
+      "should_trigger": false
+    },
+    {
+      "query": "Write a Kubernetes NetworkPolicy so agent pods can only reach our API",
+      "should_trigger": false
+    },
+    {
+      "query": "How do Google OAuth refresh tokens get capped per client and what happens at the cap?",
+      "should_trigger": false
+    },
+    {
+      "query": "Design an RBAC role model for our admin dashboard: viewer, editor, owner",
+      "should_trigger": false
+    },
+    {
+      "query": "Our Cassandra cluster has too many tombstones from deletes - how do we tune compaction?",
+      "should_trigger": false
+    },
+    {
+      "query": "How do I scope a Cloudflare API token for my own DNS automation script?",
+      "should_trigger": false
+    },
+    {
+      "query": "Document our API's authentication page in the API reference",
+      "should_trigger": false
+    },
+    {
+      "query": "Our partners' integrations keep breaking on deprecated auth methods - census and notice plan?",
+      "should_trigger": false
+    },
+    {
+      "query": "Design GraphQL query cost limits for our public GraphQL API",
+      "should_trigger": false
+    },
+    {
+      "query": "We need SAML SSO for enterprise customers logging into our dashboard",
+      "should_trigger": false
+    },
+    {
+      "query": "Should we sign requests from our crawler with HTTP Message Signatures so sites can verify it?",
+      "should_trigger": false
+    },
+    {
+      "query": "How do I make my LangChain agent use a different OpenAI key per user?",
+      "should_trigger": false
+    },
+    {
+      "query": "Design the bulk data export to customers' S3 buckets with per-recipient credentials",
+      "should_trigger": false
+    },
+    {
+      "query": "Help me write the token refresh logic in our Python client for an API that returns 401 on expiry",
+      "should_trigger": false
+    },
+    {
+      "query": "Our multi-tenant database needs row-level security per tenant in Postgres",
+      "should_trigger": false
+    },
+    {
+      "query": "What's the difference between JWT and PASETO? Explain for a blog post",
+      "should_trigger": false
+    },
+    {
+      "query": "Kick off our developer platform program - which skill do I need first?",
+      "should_trigger": false
+    },
+    {
+      "query": "Our customers' agents call OpenAI with a shared key; how do we track spend per customer on our side?",
+      "should_trigger": false
+    },
+    {
+      "query": "Each Temporal workflow worker in our hosted agent product needs a narrow API credential that dies with the workflow. What should our auth service expose?",
+      "should_trigger": true
+    },
+    {
+      "query": "our platform hands agents tokens that live a day; security wants minutes and a way to cut off one run - how do we redesign issuance?",
+      "should_trigger": true
+    },
+    {
+      "query": "We let customers create API tokens via POST with project ids and read/write flags. How do we stop a token from getting more access than the key that created it?",
+      "should_trigger": true
+    },
+    {
+      "query": "Design password reset links that expire after 10 minutes",
+      "should_trigger": false
+    },
+    {
+      "query": "Our Kubernetes service account tokens are projected with a 1h expiry - how do I configure audience and expiry for my pod?",
+      "should_trigger": false
+    },
+    {
+      "query": "How should our mobile app refresh short-lived access tokens without logging users out?",
+      "should_trigger": false
+    },
+    {
+      "query": "We run 40k agent sandboxes concurrently; design per-sandbox API credentials that can't outlive the sandbox",
+      "should_trigger": true
+    },
+    {
+      "query": "The mint endpoint for our scoped tokens: what errors should it return when a caller asks for more than their key has?",
+      "should_trigger": true
+    },
+    {
+      "query": "How many revocation records will our validators hold if we revoke every agent run's token at teardown at 200k runs/s?",
+      "should_trigger": true
+    },
+    {
+      "query": "Design a signed URL scheme for uploads to our object storage that expires after 5 minutes",
+      "should_trigger": false
+    },
+    {
+      "query": "What should our refresh token lifetime be for our SPA login?",
+      "should_trigger": false
+    },
+    {
+      "query": "Our agent needs to call Salesforce on behalf of the user; how do we store the user's OAuth tokens?",
+      "should_trigger": false
+    }
+  ]
+}
