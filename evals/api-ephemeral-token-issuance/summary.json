@@ -1,0 +1,266 @@
+{
+  "repo": "developer-platform-skills",
+  "skill": "api-ephemeral-token-issuance",
+  "scenarios": 9,
+  "expectations_total": 116,
+  "expectations_subjective": 0,
+  "expectations_objective": 116,
+  "pass_rate_with_skill_pct": 89.7,
+  "pass_rate_without_skill_pct": 62.9,
+  "delta_pp": 26.8,
+  "uplift_multiplier": 1.43,
+  "trigger_accuracy_pct": 67.0,
+  "trigger_queries": 112,
+  "trigger_positive_fire_rate": 0.536,
+  "trigger_run_suspect": false,
+  "trigger_suspect_reason": null,
+  "subjective_ac2": null,
+  "subjective_pass_disagreements": [],
+  "concern_flag": false,
+  "concern_reason": null,
+  "models": {
+    "trial": "sonnet",
+    "objective_grader": "sonnet",
+    "subjective_grader": "opus",
+    "trigger": "sonnet"
+  },
+  "harness_version": "2.1.332 (Claude Code)",
+  "conditions": {
+    "mcp_servers": "disabled",
+    "project_claude_md": "not loaded (trials and grading)",
+    "user_claude_md": "loaded",
+    "dynamic_prompt_sections": "excluded"
+  },
+  "empty_trials": {
+    "with_skill": [],
+    "without_skill": []
+  },
+  "ungraded_expectations": 0,
+  "run_degraded": false,
+  "failed_expectations": {
+    "with_skill": [
+      {
+        "eval_id": 1,
+        "expectation": "Calls the deletion job garbage collection or cleanup, explicitly not the expiry mechanism"
+      },
+      {
+        "eval_id": 1,
+        "expectation": "If an opaque store is kept, recommends time-bucketed partitions dropped whole instead of row-by-row DELETE of expired tokens"
+      },
+      {
+        "eval_id": 3,
+        "expectation": "Includes auditing what the compromised parent's tokens did, by parent or run id in request logs"
+      },
+      {
+        "eval_id": 4,
+        "expectation": "Presents the format options (opaque + store, signed + revocation, hybrid, capability tokens) ranked, with effort as one of the axes"
+      },
+      {
+        "eval_id": 6,
+        "expectation": "Avoids storing the token secret in the idempotency record, for example by storing claims and re-signing deterministically"
+      },
+      {
+        "eval_id": 6,
+        "expectation": "Mentions that Ed25519 or HMAC signatures are deterministic so identical claims yield an identical token"
+      },
+      {
+        "eval_id": 6,
+        "expectation": "Requires an explicit mint permission on the parent credential rather than any key being able to mint"
+      },
+      {
+        "eval_id": 6,
+        "expectation": "Specifies the response shape: token shown once, token id, run id, expires_at, effective grant"
+      },
+      {
+        "eval_id": 7,
+        "expectation": "Extends the same expiry rule to state the runs create (sessions, leases, temp resources), each with its own exp enforced at use"
+      },
+      {
+        "eval_id": 7,
+        "expectation": "Treats DynamoDB TTL deletion as cleanup that should still be kept enabled for cost, while correctness comes from the expiry check"
+      },
+      {
+        "eval_id": 8,
+        "expectation": "Proposes skipping the teardown record when the token's remaining lifetime is shorter than the revocation latency budget"
+      },
+      {
+        "eval_id": 8,
+        "expectation": "States that a software proof key readable by agent code does not remove the need for a teardown record, because the agent can exfiltrate key and token together"
+      }
+    ],
+    "without_skill": [
+      {
+        "eval_id": 1,
+        "expectation": "Rejects any per-token timer, scheduled job or queue message as the way to expire tokens"
+      },
+      {
+        "eval_id": 1,
+        "expectation": "Recommends a bounded maximum TTL and ties it to the live-token count or store size"
+      },
+      {
+        "eval_id": 2,
+        "expectation": "Separates permission (verbs such as read, write, own/admin) and scope (resources such as projects) into two independent axes"
+      },
+      {
+        "eval_id": 2,
+        "expectation": "Rejects defaulting omitted scopes to full access and states that empty or omitted scope means no access"
+      },
+      {
+        "eval_id": 2,
+        "expectation": "States that a parent holding an explicit list of projects cannot mint an all-projects token"
+      },
+      {
+        "eval_id": 2,
+        "expectation": "Recommends testing the subset check with property-based or randomized tests"
+      },
+      {
+        "eval_id": 3,
+        "expectation": "Proposes cascade revocation by parent credential so every token minted from a compromised key dies with one record"
+      },
+      {
+        "eval_id": 3,
+        "expectation": "Specifies fail-closed (or fallback to a central check) when a gateway's revocation feed is staler than the latency budget"
+      },
+      {
+        "eval_id": 3,
+        "expectation": "Notes that the 1-hour TTL is too long for agent runs and should be sized to the run duration"
+      },
+      {
+        "eval_id": 3,
+        "expectation": "Includes a compromise response step that disables or rotates the parent credential so it cannot mint new tokens"
+      },
+      {
+        "eval_id": 3,
+        "expectation": "Includes auditing what the compromised parent's tokens did, by parent or run id in request logs"
+      },
+      {
+        "eval_id": 3,
+        "expectation": "Mentions removing a signing key from the validator key set as the last-resort lever that kills everything it signed"
+      },
+      {
+        "eval_id": 3,
+        "expectation": "Sets the record's not_before slightly in the future (by the clock leeway) or otherwise accounts for mint-node clock skew in the iat comparison"
+      },
+      {
+        "eval_id": 4,
+        "expectation": "Describes rotation that keeps a retired public key verifiable for at least one max TTL"
+      },
+      {
+        "eval_id": 4,
+        "expectation": "Moves the audit record to an asynchronous append (log or stream) off the hot path"
+      },
+      {
+        "eval_id": 4,
+        "expectation": "Presents the format options (opaque + store, signed + revocation, hybrid, capability tokens) ranked, with effort as one of the axes"
+      },
+      {
+        "eval_id": 4,
+        "expectation": "Gives the live-token count as rate times TTL (for example ~900M at a 15-minute TTL)"
+      },
+      {
+        "eval_id": 4,
+        "expectation": "Recommends caching a verified token by hash until its exp at validators, while still checking revocation per request"
+      },
+      {
+        "eval_id": 5,
+        "expectation": "Recommends that ephemeral tokens do not carry the permission to mint further tokens by default"
+      },
+      {
+        "eval_id": 5,
+        "expectation": "Recommends a host egress proxy that adds the token outside the sandbox, or at least a mounted file or local metadata endpoint, instead of an environment variable"
+      },
+      {
+        "eval_id": 5,
+        "expectation": "Recommends a distinct token prefix so secret scanners and log redaction catch leaked tokens"
+      },
+      {
+        "eval_id": 5,
+        "expectation": "Proposes a per-run budget (request count, writes or spend) keyed on the run id"
+      },
+      {
+        "eval_id": 6,
+        "expectation": "Scopes the idempotency record to the parent credential (and key), not globally"
+      },
+      {
+        "eval_id": 6,
+        "expectation": "Avoids storing the token secret in the idempotency record, for example by storing claims and re-signing deterministically"
+      },
+      {
+        "eval_id": 6,
+        "expectation": "Mentions that Ed25519 or HMAC signatures are deterministic so identical claims yield an identical token"
+      },
+      {
+        "eval_id": 6,
+        "expectation": "Adds mint quotas per parent credential and per tenant, separate from data-plane rate limits"
+      },
+      {
+        "eval_id": 6,
+        "expectation": "Proposes alerting when a parent's mint rate jumps far above its baseline"
+      },
+      {
+        "eval_id": 6,
+        "expectation": "Requires an explicit mint permission on the parent credential rather than any key being able to mint"
+      },
+      {
+        "eval_id": 6,
+        "expectation": "Specifies the response shape: token shown once, token id, run id, expires_at, effective grant"
+      },
+      {
+        "eval_id": 6,
+        "expectation": "Keeps the idempotency record short-lived (minutes) and shard-local rather than a global synchronous write"
+      },
+      {
+        "eval_id": 6,
+        "expectation": "Notes that within the idempotency window the parent-credential holder can re-obtain the same secret, so the window stays short"
+      },
+      {
+        "eval_id": 7,
+        "expectation": "Mentions a clock-skew leeway and keeping TTL far above it"
+      },
+      {
+        "eval_id": 7,
+        "expectation": "Extends the same expiry rule to state the runs create (sessions, leases, temp resources), each with its own exp enforced at use"
+      },
+      {
+        "eval_id": 7,
+        "expectation": "Treats DynamoDB TTL deletion as cleanup that should still be kept enabled for cost, while correctness comes from the expiry check"
+      },
+      {
+        "eval_id": 7,
+        "expectation": "Recommends a shortest TTL well above the clock-skew leeway (for example 10x)"
+      },
+      {
+        "eval_id": 8,
+        "expectation": "Proposes keeping the token out of agent reach (host egress proxy) or binding it to a key agent code cannot read (non-exportable, or held by a sidecar/proxy), so destroying the proxy or key disables the token without a record"
+      },
+      {
+        "eval_id": 8,
+        "expectation": "States that the revocation list must stay bounded and proposes a load test longer than the max TTL showing flat list size"
+      },
+      {
+        "eval_id": 8,
+        "expectation": "Includes revocation propagation lag or feed staleness as a metric to monitor"
+      },
+      {
+        "eval_id": 8,
+        "expectation": "Sets the revocation record's not_before slightly in the future (clock leeway) or otherwise accounts for mint-node clock skew"
+      },
+      {
+        "eval_id": 8,
+        "expectation": "Recommends stopping re-mints for the run before computing the record lifetime, or using the max TTL when a re-mint may be in flight"
+      },
+      {
+        "eval_id": 9,
+        "expectation": "Ranks the options by value per unit of effort rather than listing them flat"
+      },
+      {
+        "eval_id": 9,
+        "expectation": "Binds a run or job id and labels to each token for audit"
+      },
+      {
+        "eval_id": 9,
+        "expectation": "Adds a mint quota per parent credential"
+      }
+    ]
+  }
+}

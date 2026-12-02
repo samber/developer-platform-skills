@@ -1,0 +1,166 @@
+{
+  "with_skill": {
+    "expectations": [
+      {
+        "text": "Requires an Idempotency-Key on mint so a retried request returns the same token instead of a new one",
+        "evidence": "\"`Idempotency-Key` is required... A retry with the same key and body returns the original token.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Scopes the idempotency record to the parent credential (and key), not globally",
+        "evidence": "\"conditional insert on `(parent_id, idempotency_key)`\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Avoids storing the token secret in the idempotency record, for example by storing claims and re-signing deterministically",
+        "evidence": "Mentions a \"shard-local short-lived record\" but never says it excludes the secret or re-signs from claims.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Mentions that Ed25519 or HMAC signatures are deterministic so identical claims yield an identical token",
+        "evidence": "Only \"derive `token_id` from a keyed hash, with `iat` floored to 10 s\"; Ed25519/HMAC determinism is never mentioned.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Returns an error when an idempotency key is reused with a different request body",
+        "evidence": "\"A reused key with a different body returns 422 `idempotency_key_mismatch`.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Adds mint quotas per parent credential and per tenant, separate from data-plane rate limits",
+        "evidence": "\"Limit mint separately from the data API\"; per-parent and per-tenant token buckets.",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Returns 429 with Retry-After when the mint quota is exceeded",
+        "evidence": "\"429 | `mint_quota_exceeded`, scope `parent`, with `Retry-After`\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Proposes alerting when a parent's mint rate jumps far above its baseline",
+        "evidence": "\"Suspend... When a parent hits its quota repeatedly, alert and optionally suspend its mint permission\"; metrics on mint rate per parent.",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Requires an explicit mint permission on the parent credential rather than any key being able to mint",
+        "evidence": "No requirement that the parent hold `tokens:mint`; only \"Invariant 5... not implicated\".",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Specifies the response shape: token shown once, token id, run id, expires_at, effective grant",
+        "evidence": "\"The body is unchanged\"; response fields (token shown once, token_id, expires_at, effective grant) are never specified.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Recommends a burst allowance above the steady mint quota because fleets start in waves",
+        "evidence": "\"Token bucket: steady rate R_p, burst about 10 s of R_p\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Keeps the idempotency record short-lived (minutes) and shard-local rather than a global synchronous write",
+        "evidence": "\"The window is minutes (suggest 10 min)\"; \"shard-local short-lived record\"; \"Keep durable global writes off the hot path.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Notes that within the idempotency window the parent-credential holder can re-obtain the same secret, so the window stays short",
+        "evidence": "\"because anyone holding the parent credential and the key can re-obtain the secret inside it.\"",
+        "passed": true,
+        "graded": true
+      }
+    ]
+  },
+  "without_skill": {
+    "expectations": [
+      {
+        "text": "Requires an Idempotency-Key on mint so a retried request returns the same token instead of a new one",
+        "evidence": "\"requires an `Idempotency-Key` header... Replay ... returns the original token\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Scopes the idempotency record to the parent credential (and key), not globally",
+        "evidence": "Scoped per tenant, \"(tenant_id, key)\", not per parent credential.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Avoids storing the token secret in the idempotency record, for example by storing claims and re-signing deterministically",
+        "evidence": "It stores \"request fingerprint + response\".",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Mentions that Ed25519 or HMAC signatures are deterministic so identical claims yield an identical token",
+        "evidence": "Not mentioned.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Returns an error when an idempotency key is reused with a different request body",
+        "evidence": "\"422 idempotency_key_reuse\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Adds mint quotas per parent credential and per tenant, separate from data-plane rate limits",
+        "evidence": "Only per-tenant limits. No per-parent quota.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Returns 429 with Retry-After when the mint quota is exceeded",
+        "evidence": "\"429 ... carries `Retry-After`\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Proposes alerting when a parent's mint rate jumps far above its baseline",
+        "evidence": "Only a minted-to-used ratio alert and quota-percentage alerts.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Requires an explicit mint permission on the parent credential rather than any key being able to mint",
+        "evidence": "Not mentioned.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Specifies the response shape: token shown once, token id, run id, expires_at, effective grant",
+        "evidence": "Not specified.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Recommends a burst allowance above the steady mint quota because fleets start in waves",
+        "evidence": "\"20/s sustained, burst 100\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Keeps the idempotency record short-lived (minutes) and shard-local rather than a global synchronous write",
+        "evidence": "Stored for 24h in one transaction with the mint.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Notes that within the idempotency window the parent-credential holder can re-obtain the same secret, so the window stays short",
+        "evidence": "Not mentioned.",
+        "passed": false,
+        "graded": true
+      }
+    ]
+  }
+}

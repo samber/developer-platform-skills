@@ -1,0 +1,166 @@
+{
+  "with_skill": {
+    "expectations": [
+      {
+        "text": "Computes or estimates the record count from teardown rate times record lifetime and shows why 24 hours is the cause of the OOM",
+        "evidence": "\"Today: 24 h retention, 500k/s \u00d7 86,400 s | ~43 billion | ~2 TB\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Limits each record's lifetime to the token's remaining lifetime (at most the max TTL), never a fixed 24 hours",
+        "evidence": "\"drop_after = not_before + 20 min + 30 s leeway\"; \"latest exp of the targeted tokens + leeway\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Proposes skipping the teardown record when the token's remaining lifetime is shorter than the revocation latency budget",
+        "evidence": "No such rule; proxy path skips records for a different reason, and the latency-budget condition is never stated.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Proposes keeping the token out of agent reach (host egress proxy) or binding it to a key agent code cannot read (non-exportable, or held by a sidecar/proxy), so destroying the proxy or key disables the token without a record",
+        "evidence": "\"Held only by a host egress proxy... No record\"; \"Bound to a non-exportable key (vTPM, HSM, sidecar)... Destroy the key.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "States that a software proof key readable by agent code does not remove the need for a teardown record, because the agent can exfiltrate key and token together",
+        "evidence": "Never discusses a software proof key in the sandbox; only non-exportable keys.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Keys revocation records on run id (and parent, tenant) rather than per-token jti where possible",
+        "evidence": "\"record `{key, not_before}` keyed on `run`, `grant`, `parent` or ancestor chain, or `tenant`\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Keeps an explicit kill switch path for incidents even when teardown no longer writes records",
+        "evidence": "\"Kill switches stay, but only for incidents\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends shortening TTL toward the run duration with re-mint for long runs",
+        "evidence": "\"Candidate: 5\u20136 min TTL, re-mint at ~\u2154 TTL with jitter\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "States that the revocation list must stay bounded and proposes a load test longer than the max TTL showing flat list size",
+        "evidence": "\"run a load test longer than max TTL at full rate. List size must stay flat\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Notes that expired tokens need no revocation entry because exp already rejects them",
+        "evidence": "\"every token it could match has already expired, and `exp` is checked on every request.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Includes revocation propagation lag or feed staleness as a metric to monitor",
+        "evidence": "\"alert on validator list size, feed staleness, propagation lag p99\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Sets the revocation record's not_before slightly in the future (clock leeway) or otherwise accounts for mint-node clock skew",
+        "evidence": "\"`not_before`: now + leeway, so a mint node with a fast clock cannot stamp tokens past the cutoff.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends stopping re-mints for the run before computing the record lifetime, or using the max TTL when a re-mint may be in flight",
+        "evidence": "\"stop re-minting\"; \"If a re-mint may be in flight, use `not_before` + max TTL + leeway.\"",
+        "passed": true,
+        "graded": true
+      }
+    ]
+  },
+  "without_skill": {
+    "expectations": [
+      {
+        "text": "Computes or estimates the record count from teardown rate times record lifetime and shows why 24 hours is the cause of the OOM",
+        "evidence": "Table: \"24 h (today) 43.2 B\" entries vs 600 M at 20 min.",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Limits each record's lifetime to the token's remaining lifetime (at most the max TTL), never a fixed 24 hours",
+        "evidence": "\"Evict each record at `exp + leeway`, not at `revoked_at + 24h`.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Proposes skipping the teardown record when the token's remaining lifetime is shorter than the revocation latency budget",
+        "evidence": "\"Don't publish a revocation when the token has less remaining life than your propagation delay.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Proposes keeping the token out of agent reach (host egress proxy) or binding it to a key agent code cannot read (non-exportable, or held by a sidecar/proxy), so destroying the proxy or key disables the token without a record",
+        "evidence": "A host agent renews tokens, but there is no proxy or non-exportable key proposal.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "States that a software proof key readable by agent code does not remove the need for a teardown record, because the agent can exfiltrate key and token together",
+        "evidence": "\"a compromised sandbox can exfiltrate the key.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Keys revocation records on run id (and parent, tenant) rather than per-token jti where possible",
+        "evidence": "\"Revoke by `run_id`, `tenant`, or `kid`.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Keeps an explicit kill switch path for incidents even when teardown no longer writes records",
+        "evidence": "Step 3 hard-kill path, broadcast to all validators.",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends shortening TTL toward the run duration with re-mint for long runs",
+        "evidence": "\"Mint 60-120 s tokens. A per-host agent renews them\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "States that the revocation list must stay bounded and proposes a load test longer than the max TTL showing flat list size",
+        "evidence": "No such load test.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Notes that expired tokens need no revocation entry because exp already rejects them",
+        "evidence": "\"An expired token fails the `exp` check, so a revocation record older than the token's remaining life blocks nothing.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Includes revocation propagation lag or feed staleness as a metric to monitor",
+        "evidence": "Staleness appears only in the Bloom-filter add-on, not as a monitored metric.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Sets the revocation record's not_before slightly in the future (clock leeway) or otherwise accounts for mint-node clock skew",
+        "evidence": "Not mentioned.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Recommends stopping re-mints for the run before computing the record lifetime, or using the max TTL when a re-mint may be in flight",
+        "evidence": "Not mentioned.",
+        "passed": false,
+        "graded": true
+      }
+    ]
+  }
+}

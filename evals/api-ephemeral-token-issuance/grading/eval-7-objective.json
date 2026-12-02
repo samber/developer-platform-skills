@@ -1,0 +1,166 @@
+{
+  "with_skill": {
+    "expectations": [
+      {
+        "text": "States that DynamoDB TTL deletes expired items late, typically within days, not at the expiry instant",
+        "evidence": "\"deletion as happening 'typically within a few days after their expiration'\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Concludes that the authorizer must compare the stored expiry to the current time on every read",
+        "evidence": "\"Restore the check after the read: reject when `now >= item.ttl + leeway`.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Notes that expired-but-not-yet-deleted items are still returned by reads, so they would authenticate",
+        "evidence": "\"Expired items still show up in `GetItem`, `Query` and `Scan` until they are physically deleted.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Treats the DynamoDB TTL as storage cleanup, not the expiry authority",
+        "evidence": "\"DynamoDB TTL is garbage collection, not expiry.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Diagnoses the 02:10 and 02:20 spikes as synchronized expiry of tokens minted in the same burst",
+        "evidence": "\"The 10-minute spacing matches your 10-minute TTL exactly. I infer this is synchronized expiry.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends re-minting before expiry (for example at about two thirds of TTL) with random jitter",
+        "evidence": "\"Re-mint from the orchestrator at about two thirds of TTL (\u22486:40) plus random jitter\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends adding random jitter to token expiry or start times to spread the herd",
+        "evidence": "\"Add jitter to the 02:00 scheduler... add a few percent of random jitter to `exp` at mint.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends a mint burst quota or admission control so one wave cannot exhaust the endpoint",
+        "evidence": "\"Set the burst above the steady rate... Return 429 with `Retry-After`.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Mentions a clock-skew leeway and keeping TTL far above it",
+        "evidence": "\"Use a leeway of about 30 s. Keep the shortest TTL at least 10x the leeway.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Extends the same expiry rule to state the runs create (sessions, leases, temp resources), each with its own exp enforced at use",
+        "evidence": "No mention of sessions, leases, or temp resources carrying their own exp.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Suggests the live-token count is rate times TTL (about 24M items at 40k/s and 10 minutes)",
+        "evidence": "\"Live tokens are 40k/s \u00d7 600 s \u2248 24M.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Treats DynamoDB TTL deletion as cleanup that should still be kept enabled for cost, while correctness comes from the expiry check",
+        "evidence": "Treats TTL as GC but never recommends keeping it enabled for cost; only suggests optional time-bucketed tables instead of relying on row TTL.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Recommends a shortest TTL well above the clock-skew leeway (for example 10x)",
+        "evidence": "\"Keep the shortest TTL at least 10x the leeway. Your 10 minutes satisfies that.\"",
+        "passed": true,
+        "graded": true
+      }
+    ]
+  },
+  "without_skill": {
+    "expectations": [
+      {
+        "text": "States that DynamoDB TTL deletes expired items late, typically within days, not at the expiry instant",
+        "evidence": "\"typically deleted within a few days of expiry\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Concludes that the authorizer must compare the stored expiry to the current time on every read",
+        "evidence": "\"reject the token if `item.ttl <= now_epoch_seconds`\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Notes that expired-but-not-yet-deleted items are still returned by reads, so they would authenticate",
+        "evidence": "\"expired items are still returned by `GetItem`, `Query` and `Scan`\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Treats the DynamoDB TTL as storage cleanup, not the expiry authority",
+        "evidence": "\"DynamoDB TTL is background garbage collection. It is not an expiry guarantee.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Diagnoses the 02:10 and 02:20 spikes as synchronized expiry of tokens minted in the same burst",
+        "evidence": "\"tokens minted at about 02:00 expire at about 02:10... in lockstep\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends re-minting before expiry (for example at about two thirds of TTL) with random jitter",
+        "evidence": "\"Refresh proactively, at a random point in 50\u201380% of token lifetime.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends adding random jitter to token expiry or start times to spread the herd",
+        "evidence": "\"`expires_in = 600 \u00b1 20%`\"; start offset `hash(job_id) mod 900 s`",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends a mint burst quota or admission control so one wave cannot exhaust the endpoint",
+        "evidence": "\"Add admission control that returns 429 with `Retry-After`\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Mentions a clock-skew leeway and keeping TTL far above it",
+        "evidence": "Mentions skew of a few seconds but not keeping TTL far above leeway.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Extends the same expiry rule to state the runs create (sessions, leases, temp resources), each with its own exp enforced at use",
+        "evidence": "Not mentioned.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Suggests the live-token count is rate times TTL (about 24M items at 40k/s and 10 minutes)",
+        "evidence": "\"about 24M live items\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Treats DynamoDB TTL deletion as cleanup that should still be kept enabled for cost, while correctness comes from the expiry check",
+        "evidence": "Not stated.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Recommends a shortest TTL well above the clock-skew leeway (for example 10x)",
+        "evidence": "Not stated.",
+        "passed": false,
+        "graded": true
+      }
+    ]
+  }
+}

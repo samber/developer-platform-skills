@@ -1,0 +1,166 @@
+{
+  "with_skill": {
+    "expectations": [
+      {
+        "text": "Rejects calling KMS Sign once per mint at 1M/s, citing managed-KMS request quotas",
+        "evidence": "\"Managed-KMS signing has per-account, per-key request quotas... Even a raised quota is orders of magnitude short.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Proposes a key hierarchy: a root key in KMS or an HSM that wraps short-lived signing keys held in mint-node memory",
+        "evidence": "\"Root key (AWS KMS...) endorses Signing key per (region, mint shard) Ed25519, generated in mint-node memory\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Requires a key id (kid) in every token and a published key set the edge validators fetch",
+        "evidence": "\"`kid` in every token\"; \"A signed key set... is pushed to POPs\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Describes rotation that keeps a retired public key verifiable for at least one max TTL",
+        "evidence": "\"Keep the old public key verifiable for one max TTL.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Rejects the synchronous write to a single Aurora primary on the mint path",
+        "evidence": "\"mint is capped by Aurora... Aurora is not the system of record for mints.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Moves the audit record to an asynchronous append (log or stream) off the hot path",
+        "evidence": "\"It is asynchronous: if the log lags, minting continues.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Presents the format options (opaque + store, signed + revocation, hybrid, capability tokens) ranked, with effort as one of the axes",
+        "evidence": "Ranking line is only \"signed > hybrid > opaque + store > capability\" at 10k+/s; effort is never named as an axis.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Recommends a signed self-contained token as the default at this rate, verifiable locally at the edge",
+        "evidence": "\"Decision: signed self-contained token with generation revocation\"; \"Edge validation at about 40 POPs is the right topology.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends Ed25519 or explains why HMAC is unsuitable when edge validators would need the minting secret",
+        "evidence": "\"HMAC would put the minting secret on 40 POPs.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Gives the live-token count as rate times TTL (for example ~900M at a 15-minute TTL)",
+        "evidence": "\"`R \u00d7 T` = 1,000,000 \u00d7 900 \u2248 900M live tokens\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Labels CPU or capacity numbers as order-of-magnitude estimates to benchmark",
+        "evidence": "\"Everything below is an order of magnitude. Benchmark it before you commit hardware.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends caching a verified token by hash until its exp at validators, while still checking revocation per request",
+        "evidence": "\"caches 'verified' by token hash until `exp`... Every request still consults the in-memory revocation list.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "States that mint nodes are stateless and scale horizontally because minting touches no shared state",
+        "evidence": "\"Mint nodes are stateless, and capacity scales by adding nodes\"",
+        "passed": true,
+        "graded": true
+      }
+    ]
+  },
+  "without_skill": {
+    "expectations": [
+      {
+        "text": "Rejects calling KMS Sign once per mint at 1M/s, citing managed-KMS request quotas",
+        "evidence": "\"Default asymmetric-sign quotas are in the hundreds per second per region.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Proposes a key hierarchy: a root key in KMS or an HSM that wraps short-lived signing keys held in mint-node memory",
+        "evidence": "KMS root signs delegations to minter keys \"generated in memory, never persisted\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Requires a key id (kid) in every token and a published key set the edge validators fetch",
+        "evidence": "Header has kid; delegations are pushed to all 40 POPs.",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Describes rotation that keeps a retired public key verifiable for at least one max TTL",
+        "evidence": "Root overlap and delegation windows are described, but not retired-key verifiability for a max TTL.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Rejects the synchronous write to a single Aurora primary on the mint path",
+        "evidence": "\"Aurora is not on the mint hot path.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Moves the audit record to an asynchronous append (log or stream) off the hot path",
+        "evidence": "Group commit: \"a token is released only after its batch is acknowledged\", so the log write is on the mint path.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Presents the format options (opaque + store, signed + revocation, hybrid, capability tokens) ranked, with effort as one of the axes",
+        "evidence": "No option comparison is presented.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Recommends a signed self-contained token as the default at this rate, verifiable locally at the edge",
+        "evidence": "\"Tokens are short-lived signed tokens (JWS, EdDSA), minted statelessly\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends Ed25519 or explains why HMAC is unsuitable when edge validators would need the minting secret",
+        "evidence": "Uses EdDSA and pins the algorithm, rejecting HS*.",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Gives the live-token count as rate times TTL (for example ~900M at a 15-minute TTL)",
+        "evidence": "Not computed.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Labels CPU or capacity numbers as order-of-magnitude estimates to benchmark",
+        "evidence": "\"These figures are planning estimates. A benchmark ... must confirm or replace them\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends caching a verified token by hash until its exp at validators, while still checking revocation per request",
+        "evidence": "Mentions the token-hash cache but not a per-request revocation check.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "States that mint nodes are stateless and scale horizontally because minting touches no shared state",
+        "evidence": "\"minted statelessly in memory\"; instance count sized by throughput.",
+        "passed": true,
+        "graded": true
+      }
+    ]
+  }
+}
