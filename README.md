@@ -110,6 +110,7 @@ This collection covers the full developer-platform surface.
 
 - [`api-auth-key-management`](./skills/api-auth-key-management): Designs the API-key surface a platform issues: key format, hashed storage, least-privilege scoping, zero-downtime rotation, and lifecycle governance.
 - [`oauth2-provider-design`](./skills/oauth2-provider-design): Designs the OAuth2 authorization server offered to third-party apps: an OAuth 2.1 baseline, scope taxonomy, consent, and app verification.
+- [`api-ephemeral-token-issuance`](./skills/api-ephemeral-token-issuance): Designs a token-minting API for short-lived, down-scoped tokens per sandbox or agent run, with expiry and revocation at millions of tokens.
 
 ### API documentation
 

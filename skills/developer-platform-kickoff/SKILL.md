@@ -4,7 +4,7 @@ description: Before starting any developer-platform, public-API, or integration 
 license: MIT
 metadata:
   author: Samuel Berthe
-  version: "1.0.27"
+  version: "1.0.28"
 ---
 
 # Developer Platform Kickoff
@@ -72,6 +72,7 @@ Rows are grouped by the collection's own categories. Each macro skill sits besid
 | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `samber/developer-platform-skills@api-auth-key-management` | API keys the platform issues to its own consumers: prefix-and-checksum format, hashed vs encrypted storage, least-privilege scoping, zero-downtime rotation, the key dashboard, offboarding, compliance lifecycle governance |
 | `samber/developer-platform-skills@oauth2-provider-design`  | Being the authorization server for third-party apps acting on your users' behalf: OAuth 2.1 baseline, refresh rotation, scope taxonomy, consent screen, tiered app verification                                              |
+| `samber/developer-platform-skills@api-ephemeral-token-issuance` | Minting short-lived, down-scoped tokens from the API, one per sandbox or agent run: the mint endpoint, permission x scope attenuation, token format at 10k-1M+ mints/s, lazy expiry, per-run and cascade kill switches |
 
 ### API documentation and lifecycle
 

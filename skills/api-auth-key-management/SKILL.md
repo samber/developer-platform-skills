@@ -4,7 +4,7 @@ description: Design the API-key authentication surface a platform issues to its 
 license: MIT
 metadata:
   author: Samuel Berthe
-  version: "1.0.2"
+  version: "1.0.3"
 ---
 
 # API Auth & Key Management
@@ -206,6 +206,7 @@ Trends to baseline from the first month and improve against (no industry thresho
 ## References
 
 - `samber/developer-platform-skills@bulk-data-sharing-design` - per-recipient storage credentials for bulk file/lake delivery follow a separate lifecycle from the API keys this skill covers.
+- `samber/developer-platform-skills@api-ephemeral-token-issuance` - short-lived, down-scoped tokens minted through the API from a key designed here, one per sandbox or agent run.
 - [references/vendor-key-format-census.md](references/vendor-key-format-census.md) - prefix taxonomy across seven vendors, GitHub's entropy math, the six-step Secret Scanning Partner Program, per-vendor scoping mechanics and ownership models.
 - [references/storage-and-lookup-schema.md](references/storage-and-lookup-schema.md) - the key table schema, prefix-based lookup flow, hashing decision detail, retrievable-model storage.
 - [references/rotation-runbook.md](references/rotation-runbook.md) - worked zero-downtime rotation runbook, Stripe/AWS/Azure mechanics, grace-period cadence table, offboarding sequence.

@@ -4,7 +4,7 @@ description: "Plans how a SaaS or developer platform opens itself to AI agents, 
 license: MIT
 metadata:
   author: Samuel Berthe
-  version: "1.0.0"
+  version: "1.0.1"
 ---
 
 # Agent Integration Surfaces
@@ -83,6 +83,7 @@ Check each; hand failures to the owner. An agent recovers only from what it can 
 
 - Errors carry a stable machine code, the failing field and a next step, never instructions in free text: `samber/developer-platform-skills@api-error-design`.
 - Every mutating call accepts an idempotency key, since agents retry blindly: `samber/developer-platform-skills@api-idempotency-retry`.
+- Agents running in sandboxes get one short-lived, down-scoped token per run, minted through the API and revoked at teardown: `samber/developer-platform-skills@api-ephemeral-token-issuance`.
 - Limits are published, keyed per agent credential apart from the human's quota, and 429s carry `Retry-After`: `samber/developer-platform-skills@api-rate-limit-policy`.
 - User-generated fields in responses are marked as untrusted content; an agent reading them is a prompt-injection path.
 - Agent purchases carry a spend cap per agent credential and an out-of-band confirmation. Agent checkout and payment protocols are pre-standard: keep them behind your own API, never as the only path.
