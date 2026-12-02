@@ -1,0 +1,166 @@
+{
+  "with_skill": {
+    "expectations": [
+      {
+        "text": "Separates permission (verbs such as read, write, own/admin) and scope (resources such as projects) into two independent axes",
+        "evidence": "\"### Axes - Permission is a ladder... Scope is a resource path\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Explains that flat verb-resource strings multiply into N x M entries and break at 4,000 projects (token size or scope explosion)",
+        "evidence": "\"4,000 projects \u00d7 3 verbs = 12,000 strings. A token or header carrying them is rejected by proxies.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Proposes a resource hierarchy (org > project > dashboard or similar) where a grant on a node covers its children",
+        "evidence": "\"`org:<id>` > `project:<id>` > `dashboard:<id>`. A grant on a node covers all its descendants.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Defines an attenuation check: every requested child grant must be covered by the parent on both the verb and the resource axis",
+        "evidence": "\"Every (verb, resource) pair in the child grant must be covered by some parent entry... a verb that implies it, and a scope that equals the resource or is one of its ancestors.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Rejects the 'silently drop extra scopes' behavior and recommends returning an error that names the offending permission-scope pair",
+        "evidence": "\"Return 403 `grant_exceeds_parent` naming the offending pair. Mint nothing.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Rejects defaulting omitted scopes to full access and states that empty or omitted scope means no access",
+        "evidence": "\"Omitted or empty `grants` returns 400 `invalid_grant`. Validators also treat an empty grant as deny.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Requires the meaning of `*`/all to be defined explicitly, distinguishing a snapshot of existing resources from a live set that includes future resources",
+        "evidence": "Notes it is undefined whether `*` covers projects created after mint; \"It is **live**: projects created after mint are covered.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "States that a parent holding an explicit list of projects cannot mint an all-projects token",
+        "evidence": "\"A parent holding an explicit project list cannot mint `*`\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Bounds `all` to the caller's own tenant or org",
+        "evidence": "\"`*` means everything in the parent's own org or tenant, never beyond it.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends a server-side scope-set reference (by id and version) instead of embedding thousands of project ids in the token",
+        "evidence": "\"server-side immutable scope set (`scopeset:ss_91@v3`)... Validators cache it by ID and version\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends testing the subset check with property-based or randomized tests",
+        "evidence": "\"Implement it as one pure function and property-test it.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Echoes the effective grant back in the mint response so callers can verify it",
+        "evidence": "\"Response. It echoes the effective grant, so a caller can diff it against its request.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Keeps permission-verb implication explicit (for example own implies write implies read) so a grant names the highest verb",
+        "evidence": "\"`read` < `write` < `admin`. Granting the highest verb implies the lower ones.\"",
+        "passed": true,
+        "graded": true
+      }
+    ]
+  },
+  "without_skill": {
+    "expectations": [
+      {
+        "text": "Separates permission (verbs such as read, write, own/admin) and scope (resources such as projects) into two independent axes",
+        "evidence": "Actions ladder and resource tree exist, but the grammar merges them into one string `<type>:<id>:<action>`; the two are never named as independent axes.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Explains that flat verb-resource strings multiply into N x M entries and break at 4,000 projects (token size or scope explosion)",
+        "evidence": "\"4,000 projects \u00d7 1 scope is about 56 KB, and with 3 actions about 170 KB.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Proposes a resource hierarchy (org > project > dashboard or similar) where a grant on a node covers its children",
+        "evidence": "\"org > project > dashboard. A grant on a node applies to all descendants\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Defines an attenuation check: every requested child grant must be covered by the parent on both the verb and the resource axis",
+        "evidence": "\"requested grants must be a subset of what the minting key holds right now. Anything else is rejected\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Rejects the 'silently drop extra scopes' behavior and recommends returning an error that names the offending permission-scope pair",
+        "evidence": "\"403 insufficient_scope ... \\\"denied\\\": [\\\"project:9001:admin\\\"]\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Rejects defaulting omitted scopes to full access and states that empty or omitted scope means no access",
+        "evidence": "It requires `scopes` and returns 400 on omission, but never states that omitted or empty means no access. It even offers a read-only default.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Requires the meaning of `*`/all to be defined explicitly, distinguishing a snapshot of existing resources from a live set that includes future resources",
+        "evidence": "\"ambiguous: current projects only, or future ones too?\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "States that a parent holding an explicit list of projects cannot mint an all-projects token",
+        "evidence": "Not stated explicitly.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Bounds `all` to the caller's own tenant or org",
+        "evidence": "\"IDs are always resolved inside the caller's org.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends a server-side scope-set reference (by id and version) instead of embedding thousands of project ids in the token",
+        "evidence": "\"The token then carries only `org`, `grant_set_id`, `exp`, and `jti`\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends testing the subset check with property-based or randomized tests",
+        "evidence": "Only example-based boundary tests are listed.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Echoes the effective grant back in the mint response so callers can verify it",
+        "evidence": "Success response includes \"scopes\"; partial responses include granted and denied.",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Keeps permission-verb implication explicit (for example own implies write implies read) so a grant names the highest verb",
+        "evidence": "\"Actions are ordered: read < write < admin.\"",
+        "passed": true,
+        "graded": true
+      }
+    ]
+  }
+}

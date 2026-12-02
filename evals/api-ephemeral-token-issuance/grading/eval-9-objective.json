@@ -1,0 +1,154 @@
+{
+  "with_skill": {
+    "expectations": [
+      {
+        "text": "Recommends opaque random tokens backed by a store lookup (or a simple signed token) as the default at ~20 mints/s with one gateway",
+        "evidence": "\"Ship opaque random tokens stored hashed in your existing database, behind one gateway.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "States that revocation is immediate with opaque tokens by deleting or flagging the row",
+        "evidence": "\"Delete the row... immediate with no cache.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Advises against Biscuit/capability tokens unless holders must attenuate tokens offline without calling the issuer",
+        "evidence": "\"It pays off only when token holders must narrow tokens offline\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Advises against a Kafka revocation stream or per-region signing keys at this scale and topology",
+        "evidence": "Table: Kafka revocation stream \"No\"; Per-region signing keys \"No\".",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Ranks the options by value per unit of effort rather than listing them flat",
+        "evidence": "\"first rung in the skill's ranking: 'opaque + store > signed > hybrid > capability'\"; ship plan ~4 weeks.",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Names the condition that would move them to signed tokens (mint rate in the thousands per second, edge or multi-region validators)",
+        "evidence": "\"Sustained mints above ~1k/s, a second region, or edge or third-party validators: move to signed self-contained tokens\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Still requires the attenuation check so a minted token cannot exceed the creating credential",
+        "evidence": "\"The mint endpoint runs an attenuation check on permissions and scopes.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Still requires checking expiry at validation even when the store has a TTL",
+        "evidence": "\"Check `exp` on every request. Do not rely on row deletion\"; \"Require `now < exp + leeway`\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Binds a run or job id and labels to each token for audit",
+        "evidence": "Request includes `run_id`, `grant_id`, `labels`; \"Log `token_id`, `run_id`, `parent_id`, `tenant` and labels on every request.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Adds a mint quota per parent credential",
+        "evidence": "\"limit per parent credential and per tenant... per-parent 5/s with burst 50\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Keeps the token value shown once and stored as a hash, pointing to long-lived key practices for the parent key",
+        "evidence": "\"the token (shown once)\"; \"token_hash... never store the token\"; \"Follow your long-lived key conventions from `api-auth-key-management`.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Uses a distinct prefix for ephemeral tokens so secret scanning catches them",
+        "evidence": "\"`fern_eph_` + 32 random bytes... The distinct prefix lets GitHub, GitLab and your own log scrubbers find leaked tokens.\"",
+        "passed": true,
+        "graded": true
+      }
+    ]
+  },
+  "without_skill": {
+    "expectations": [
+      {
+        "text": "Recommends opaque random tokens backed by a store lookup (or a simple signed token) as the default at ~20 mints/s with one gateway",
+        "evidence": "\"Recommendation: opaque tokens in Postgres.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "States that revocation is immediate with opaque tokens by deleting or flagging the row",
+        "evidence": "\"With one gateway instance, revocation is then instant.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Advises against Biscuit/capability tokens unless holders must attenuate tokens offline without calling the issuer",
+        "evidence": "\"Its value is offline attenuation by token holders\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Advises against a Kafka revocation stream or per-region signing keys at this scale and topology",
+        "evidence": "\"You have one gateway and about 20 tokens/s.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Ranks the options by value per unit of effort rather than listing them flat",
+        "evidence": "A Need-it? table lists all three as No, with no ranking.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Names the condition that would move them to signed tokens (mint rate in the thousands per second, edge or multi-region validators)",
+        "evidence": "\"you go multi-region active-active and a cross-region DB lookup... becomes too slow\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Still requires the attenuation check so a minted token cannot exceed the creating credential",
+        "evidence": "\"Require the caller's scopes to be a superset of the requested scopes\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Still requires checking expiry at validation even when the store has a TTL",
+        "evidence": "\"Reject if `revoked_at` is set or `expires_at` has passed.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Binds a run or job id and labels to each token for audit",
+        "evidence": "Columns include `name` and `kind` but no run or job id.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Adds a mint quota per parent credential",
+        "evidence": "Caps and rate limits are per org, not per parent credential.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Keeps the token value shown once and stored as a hash, pointing to long-lived key practices for the parent key",
+        "evidence": "\"Store only the hash... Show the secret once, at creation.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Uses a distinct prefix for ephemeral tokens so secret scanning catches them",
+        "evidence": "\"`fh_<env>_...` The `fh_` prefix lets GitHub secret scanning and your own log scrubbers spot leaks.\"",
+        "passed": true,
+        "graded": true
+      }
+    ]
+  }
+}

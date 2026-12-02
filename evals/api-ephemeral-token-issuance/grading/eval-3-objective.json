@@ -1,0 +1,166 @@
+{
+  "with_skill": {
+    "expectations": [
+      {
+        "text": "Rejects keeping revoked jti entries forever, because no entry needs to outlive the maximum token lifetime",
+        "evidence": "\"'Never remove entries' is the exact failure the invariant names.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Sets each revocation record's lifetime to about not_before plus the maximum TTL plus clock leeway (or the target tokens' latest exp plus leeway), never forever",
+        "evidence": "\"`drop_after` = `not_before` + max TTL (1h) + leeway (30 s), about 61 minutes.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Proposes revocation keyed on a run id carried in the token so one record kills every token of that agent run",
+        "evidence": "Claims table: `run` | \"One agent run (the 2am case)\"; record `run:run_8812`.",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Proposes cascade revocation by parent credential so every token minted from a compromised key dies with one record",
+        "evidence": "\"`sub` + `anc` | A credential and every descendant at any delegation depth\"; \"/credentials/{id}/revoke # cascades through anc chain\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Expresses records as 'reject tokens issued before T' (not_before compared against iat), not as per-token lists only",
+        "evidence": "\"reject any token under `key` issued before `not_before`\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Proposes pushing revocation records to the gateways (pub/sub or streamed snapshot) rather than a per-request call to one central Redis from 3,000 pods",
+        "evidence": "\"Each pod holds a stream... keeps the list in memory\"; \"never read it per request.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "States that revocation latency equals propagation lag and should be published as a number",
+        "evidence": "\"rejected on every pod within 10 s p99... publish the measured number\"; metric \"revocation propagation lag p99\".",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Specifies fail-closed (or fallback to a central check) when a gateway's revocation feed is staler than the latency budget",
+        "evidence": "\"If a pod's feed is staler than the latency budget, the pod falls back to a central or regional check... rejects run tokens\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Notes that the 1-hour TTL is too long for agent runs and should be sized to the run duration",
+        "evidence": "\"1h is probably longer than needed. Set it to p99 run length plus 20%\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Includes a compromise response step that disables or rotates the parent credential so it cannot mint new tokens",
+        "evidence": "\"remove a signing key... and disable the parent credential\"; \"disable the credential itself.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Includes auditing what the compromised parent's tokens did, by parent or run id in request logs",
+        "evidence": "Only an optional async mint log \"every token under this credential\"; no request-log audit of what the tokens did.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Mentions removing a signing key from the validator key set as the last-resort lever that kills everything it signed",
+        "evidence": "\"remove a signing key from the validator key set (every token it signed dies with `unknown_kid`)\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Sets the record's not_before slightly in the future (by the clock leeway) or otherwise accounts for mint-node clock skew in the iat comparison",
+        "evidence": "\"`not_before` = write time + clock leeway (30 s).\"",
+        "passed": true,
+        "graded": true
+      }
+    ]
+  },
+  "without_skill": {
+    "expectations": [
+      {
+        "text": "Rejects keeping revoked jti entries forever, because no entry needs to outlive the maximum token lifetime",
+        "evidence": "\"Never removing entries is unnecessary... only needs to live until its token expires\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Sets each revocation record's lifetime to about not_before plus the maximum TTL plus clock leeway (or the target tokens' latest exp plus leeway), never forever",
+        "evidence": "\"now + max TTL + skew\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Proposes revocation keyed on a run id carried in the token so one record kills every token of that agent run",
+        "evidence": "\"`run:<id>` Deny if `run` matches\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Proposes cascade revocation by parent credential so every token minted from a compromised key dies with one record",
+        "evidence": "Revocation is by jti, run and tenant only. No parent credential.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Expresses records as 'reject tokens issued before T' (not_before compared against iat), not as per-token lists only",
+        "evidence": "\"`tenant:<id>:nbf=T` Deny if ... `iat < T`\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Proposes pushing revocation records to the gateways (pub/sub or streamed snapshot) rather than a per-request call to one central Redis from 3,000 pods",
+        "evidence": "Pods hold in-memory snapshots, pulled with a version cursor from regional replicas.",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "States that revocation latency equals propagation lag and should be published as a number",
+        "evidence": "\"SLO: ... 99% of pods within 5 seconds, and on all pods within 30 seconds.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Specifies fail-closed (or fallback to a central check) when a gateway's revocation feed is staler than the latency budget",
+        "evidence": "Fail closed only for destructive scopes; \"Fail open for read-only scopes\".",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Notes that the 1-hour TTL is too long for agent runs and should be sized to the run duration",
+        "evidence": "It cuts to about 10 minutes but does not size it to run duration.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Includes a compromise response step that disables or rotates the parent credential so it cannot mint new tokens",
+        "evidence": "Not mentioned.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Includes auditing what the compromised parent's tokens did, by parent or run id in request logs",
+        "evidence": "Not mentioned.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Mentions removing a signing key from the validator key set as the last-resort lever that kills everything it signed",
+        "evidence": "Not mentioned.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Sets the record's not_before slightly in the future (by the clock leeway) or otherwise accounts for mint-node clock skew in the iat comparison",
+        "evidence": "Only a \u00b160s skew test is listed. No future-dated not_before.",
+        "passed": false,
+        "graded": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,166 @@
+{
+  "with_skill": {
+    "expectations": [
+      {
+        "text": "States that the auth check must compare expires_at (or exp) against the current time on every request, not rely on the row having been deleted",
+        "evidence": "\"Expiry is the `exp` check at the validator\"; invariant 2 violated: \"The middleware checks only that the row exists.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Identifies that between cron runs (and when the DELETE falls behind) expired tokens would still authenticate under the proposed middleware",
+        "evidence": "\"The cron runs every 60 s, so a row outlives its `exp` by up to 60 s... A 5-minute token can live 6 minutes or more.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Calls the deletion job garbage collection or cleanup, explicitly not the expiry mechanism",
+        "evidence": "It says \"There is no delete job\" and \"`exp` is the only authority\", but never labels the plan's cron DELETE as garbage collection or cleanup.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Computes or states the live-token count as mint rate times TTL (for example roughly 60M to 360M rows at 200k/s with 5-30 minute TTLs)",
+        "evidence": "\"200k \u00d7 900 s \u2248 180M (60M at a 5-minute mean, 360M at 30 minutes)\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Flags one synchronous INSERT per mint at 200k/s as the scaling bottleneck of the plan",
+        "evidence": "\"200k indexed inserts per second... is well beyond what a single well-tuned Postgres primary sustains\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends a signed self-contained token (or equivalent) so minting needs no synchronous central write",
+        "evidence": "\"signed, self-contained tokens (Ed25519)... A mint is a signature, with no durable write.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Pairs the signed-token recommendation with a revocation mechanism keyed on run, parent or tenant rather than per-token rows",
+        "evidence": "Kill-switch table with keys `run:<id>`, `grant:<id>`, `parent:<id>`, `tenant:<id>`.",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "If an opaque store is kept, recommends time-bucketed partitions dropped whole instead of row-by-row DELETE of expired tokens",
+        "evidence": "No mention of partitions or dropping buckets anywhere in this transcript.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Rejects any per-token timer, scheduled job or queue message as the way to expire tokens",
+        "evidence": "\"There is no cleanup job and no timer, job or queue message per token.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends a bounded maximum TTL and ties it to the live-token count or store size",
+        "evidence": "\"`ttl_seconds` is 300\u20131800\" and live tokens given as 60M at 5 min through 360M at 30 min.",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Mentions a clock-skew leeway for exp checks across validators",
+        "evidence": "\"Clock leeway is 30 s, and the shortest TTL (5 min) is exactly 10\u00d7 that\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Labels throughput or sizing figures as estimates to benchmark rather than guarantees",
+        "evidence": "\"Figures here are orders of magnitude. Benchmark them on your own hardware before quoting them.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Stores a hash of each opaque token rather than the token itself, if the opaque store is kept",
+        "evidence": "\"Hash-before-store applies to any token secret you store. Under this design you store none.\"",
+        "passed": true,
+        "graded": true
+      }
+    ]
+  },
+  "without_skill": {
+    "expectations": [
+      {
+        "text": "States that the auth check must compare expires_at (or exp) against the current time on every request, not rely on the row having been deleted",
+        "evidence": "\"Expiry has to be enforced at read time (`expires_at > now()`), never by cleanup.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Identifies that between cron runs (and when the DELETE falls behind) expired tokens would still authenticate under the proposed middleware",
+        "evidence": "\"a token stays valid until the cron deletes it, at least 60 s late. If the cron stalls, expired tokens keep working indefinitely.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Calls the deletion job garbage collection or cleanup, explicitly not the expiry mechanism",
+        "evidence": "\"never rely on cleanup for correctness.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Computes or states the live-token count as mint rate times TTL (for example roughly 60M to 360M rows at 200k/s with 5-30 minute TTLs)",
+        "evidence": "\"200k/s \u00d7 ~1,050 s \u2248 210M live rows\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Flags one synchronous INSERT per mint at 200k/s as the scaling bottleneck of the plan",
+        "evidence": "\"200k single-row inserts/s ... One primary realistically sustains tens of thousands\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends a signed self-contained token (or equivalent) so minting needs no synchronous central write",
+        "evidence": "\"Build stateless signed tokens. Minting writes nothing.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Pairs the signed-token recommendation with a revocation mechanism keyed on run, parent or tenant rather than per-token rows",
+        "evidence": "Per-account not_before, revoked parent_id set",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "If an opaque store is kept, recommends time-bucketed partitions dropped whole instead of row-by-row DELETE of expired tokens",
+        "evidence": "\"Postgres, time-partitioned (hourly partitions, drop old ones, no DELETE)\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Rejects any per-token timer, scheduled job or queue message as the way to expire tokens",
+        "evidence": "No such rejection appears.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Recommends a bounded maximum TTL and ties it to the live-token count or store size",
+        "evidence": "TTL bounds 300\u20131800 are given, but not tied to live-token count or store size.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Mentions a clock-skew leeway for exp checks across validators",
+        "evidence": "\"clockLeeway = 30 * time.Second\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Labels throughput or sizing figures as estimates to benchmark rather than guarantees",
+        "evidence": "\"They are my estimates, so benchmark before quoting them.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Stores a hash of each opaque token rather than the token itself, if the opaque store is kept",
+        "evidence": "\"Storing only `token_hash` was right.\"; Redis `SET token_hash \u2026 EX ttl`",
+        "passed": true,
+        "graded": true
+      }
+    ]
+  }
+}

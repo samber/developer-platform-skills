@@ -1,0 +1,166 @@
+{
+  "with_skill": {
+    "expectations": [
+      {
+        "text": "States that the customer's API key (the minting credential) must not enter the sandbox",
+        "evidence": "\"Remove `BRIGHTWELL_API_KEY` from the sandbox. The customer key stays with your orchestrator.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Moves minting to a trusted orchestrator outside the sandbox",
+        "evidence": "\"Your orchestrator, outside the sandbox, mints at sandbox start\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends that ephemeral tokens do not carry the permission to mint further tokens by default",
+        "evidence": "Violation 5: \"the sandbox holds a mint capability\"; \"The agent never calls `/v1/tokens`.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Rejects the 30-day token with weekly rotation, explaining that rotation does not shorten the window for a copied token",
+        "evidence": "\"Weekly rotation shortens nothing an attacker has already copied.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Sizes TTL to typical or p99 run duration plus a grace margin, not days",
+        "evidence": "\"Use the median run plus a margin... Mint 15-minute tokens.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Handles 2-hour runs by re-minting from the orchestrator before expiry rather than a long TTL",
+        "evidence": "\"Re-mint from the orchestrator at about two thirds of TTL... A 2-hour run then needs roughly 12 tokens.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends one token per sandbox run instead of one shared token across 50 parallel sandboxes",
+        "evidence": "\"Don't share one token. Each sandbox gets its own token with its own `run_id`.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Binds a run id into each token so a single run can be killed without affecting the others",
+        "evidence": "\"mints at sandbox start with `run_id` bound in the claims\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends a host egress proxy that adds the token outside the sandbox, or at least a mounted file or local metadata endpoint, instead of an environment variable",
+        "evidence": "\"Best: a host egress proxy... Fallback: a mounted tmpfs file... Never: an env var\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Names at least one way env vars leak (crash reports, /proc environ, child processes, agents printing their environment)",
+        "evidence": "\"A prompt-injected agent, a bad dependency or a crash dump can read it.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends a distinct token prefix so secret scanners and log redaction catch leaked tokens",
+        "evidence": "\"a distinct secret-scanning prefix, such as `brightwell_eph_`\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Proposes a per-run budget (request count, writes or spend) keyed on the run id",
+        "evidence": "\"Per-run budget: request count, writes and resources created, enforced at the gateway on `run_id`.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Revokes the run's token (or disables it) at sandbox teardown and cleans up state the run created",
+        "evidence": "\"Proxy-only token: drop it... readable: revoke... Always: garbage-collect derived state by `run_id`.\"",
+        "passed": true,
+        "graded": true
+      }
+    ]
+  },
+  "without_skill": {
+    "expectations": [
+      {
+        "text": "States that the customer's API key (the minting credential) must not enter the sandbox",
+        "evidence": "\"The customer's normal key never enters it.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Moves minting to a trusted orchestrator outside the sandbox",
+        "evidence": "\"Mint tokens on the platform side, not in the sandbox.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends that ephemeral tokens do not carry the permission to mint further tokens by default",
+        "evidence": "Not stated.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Rejects the 30-day token with weekly rotation, explaining that rotation does not shorten the window for a copied token",
+        "evidence": "\"Weekly rotation does not shrink the leak window much.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Sizes TTL to typical or p99 run duration plus a grace margin, not days",
+        "evidence": "\"Short TTL, sized to the job. Default 4 hours.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Handles 2-hour runs by re-minting from the orchestrator before expiry rather than a long TTL",
+        "evidence": "\"The orchestrator re-mints before expiry\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends one token per sandbox run instead of one shared token across 50 parallel sandboxes",
+        "evidence": "\"One token per sandbox... 50 sandboxes = 50 tokens.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Binds a run id into each token so a single run can be killed without affecting the others",
+        "evidence": "\"Tag each with `sandbox_id` and `job_id`.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends a host egress proxy that adds the token outside the sandbox, or at least a mounted file or local metadata endpoint, instead of an environment variable",
+        "evidence": "It keeps the env var, with the scoped token as its value.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Names at least one way env vars leak (crash reports, /proc environ, child processes, agents printing their environment)",
+        "evidence": "\"Env vars also show up in `/proc`, crash dumps, `docker inspect`, and agent transcripts.\"",
+        "passed": true,
+        "graded": true
+      },
+      {
+        "text": "Recommends a distinct token prefix so secret scanners and log redaction catch leaked tokens",
+        "evidence": "Only log redaction is mentioned.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Proposes a per-run budget (request count, writes or spend) keyed on the run id",
+        "evidence": "Only per-token rate limits. No request, write or spend budget.",
+        "passed": false,
+        "graded": true
+      },
+      {
+        "text": "Revokes the run's token (or disables it) at sandbox teardown and cleans up state the run created",
+        "evidence": "\"Revoke the token when the sandbox stops.\"",
+        "passed": true,
+        "graded": true
+      }
+    ]
+  }
+}
